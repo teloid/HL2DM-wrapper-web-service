@@ -20,3 +20,6 @@ scratch/
 .claude/
 .vscode/
 .idea/
+
+# Local-only design notes (contains the owner LAN/public IP — never publish)
+PROJECT.md
