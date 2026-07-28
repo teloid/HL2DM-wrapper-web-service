@@ -1,0 +1,68 @@
+#!/bin/sh
+# One entry point for the desktop shortcut and for poking things by hand.
+#
+#   hl2dm-ctl toggle    start if stopped, stop if running  (what the desktop icon does)
+#   hl2dm-ctl start | stop | restart
+#   hl2dm-ctl panel     open the web panel in a browser
+#   hl2dm-ctl status    human-readable state
+#   hl2dm-ctl console   follow the live game console
+#   hl2dm-ctl logs      follow the panel's own log
+
+set -eu
+
+PANEL_DIR="${HL2DM_PANEL_DIR:-$HOME/hl2dm-panel}"
+export PYTHONPATH="$PANEL_DIR/lib${PYTHONPATH:+:$PYTHONPATH}"
+
+py() { python3 -m hl2dm_panel "$@"; }
+
+port() { py status 2>/dev/null | sed -n 's/.*"panel_port": *\([0-9]*\).*/\1/p' | head -1; }
+panel_url() {
+    p="$(grep -o '"panel_port"[^,]*' "$PANEL_DIR/data/config.json" 2>/dev/null | grep -o '[0-9]\+' | head -1)"
+    echo "http://localhost:${p:-27100}/"
+}
+
+running() { systemctl --user is-active --quiet hl2dm.service; }
+
+case "${1:-toggle}" in
+toggle)
+    # Make sure the supporting services are up before reporting success: a shortcut that
+    # starts the game but not the panel would look broken from the phone.
+    systemctl --user start hl2dm-panel.service hl2dm-inhibit.service 2>/dev/null || true
+    py toggle
+    ;;
+start)
+    systemctl --user start hl2dm-panel.service hl2dm-inhibit.service hl2dm.service
+    py status
+    ;;
+stop)
+    systemctl --user stop hl2dm.service
+    notify-send -a "HL2DM Server" "HL2DM server stopped" 2>/dev/null || true
+    ;;
+restart)
+    systemctl --user restart hl2dm.service
+    ;;
+panel)
+    xdg-open "$(panel_url)" >/dev/null 2>&1 &
+    ;;
+status)
+    if running; then echo "game server: RUNNING"; else echo "game server: stopped"; fi
+    systemctl --user is-active hl2dm-panel.service >/dev/null 2>&1 &&
+        echo "panel:       running at $(panel_url)" || echo "panel:       stopped"
+    systemctl --user is-active hl2dm-inhibit.service >/dev/null 2>&1 &&
+        echo "sleep block: active" || echo "sleep block: off"
+    py status
+    ;;
+console)
+    journalctl --user -u hl2dm.service -f -o cat
+    ;;
+logs)
+    journalctl --user -u hl2dm-panel.service -f -o cat
+    ;;
+secrets)
+    py secrets
+    ;;
+*)
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

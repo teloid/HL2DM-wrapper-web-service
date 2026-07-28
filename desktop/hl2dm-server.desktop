@@ -1,0 +1,47 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=HL2DM Server
+GenericName=Half-Life 2 Deathmatch server
+Comment=Start or stop the HL2DM server on this Deck
+# Clicking the icon toggles: starts the server (plus the panel and the sleep blocker) if
+# it is stopped, stops it if it is running. Everything else is on the right-click menu,
+# so the desktop stays a single icon.
+Exec=/home/deck/hl2dm-panel/bin/hl2dm-ctl toggle
+Icon=/home/deck/hl2dm-panel/share/hl2dm-server.svg
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=hl2dm;half-life;server;source;srcds;
+StartupNotify=false
+Actions=Panel;Start;Stop;Restart;Console;Status;
+
+[Desktop Action Panel]
+Name=Open control panel
+Icon=applications-internet
+Exec=/home/deck/hl2dm-panel/bin/hl2dm-ctl panel
+
+[Desktop Action Start]
+Name=Start server
+Icon=media-playback-start
+Exec=/home/deck/hl2dm-panel/bin/hl2dm-ctl start
+
+[Desktop Action Stop]
+Name=Stop server
+Icon=media-playback-stop
+Exec=/home/deck/hl2dm-panel/bin/hl2dm-ctl stop
+
+[Desktop Action Restart]
+Name=Restart server
+Icon=view-refresh
+Exec=/home/deck/hl2dm-panel/bin/hl2dm-ctl restart
+
+[Desktop Action Console]
+Name=Live console
+Icon=utilities-terminal
+Exec=konsole -e /home/deck/hl2dm-panel/bin/hl2dm-ctl console
+Terminal=false
+
+[Desktop Action Status]
+Name=Show status
+Icon=dialog-information
+Exec=konsole --hold -e /home/deck/hl2dm-panel/bin/hl2dm-ctl status

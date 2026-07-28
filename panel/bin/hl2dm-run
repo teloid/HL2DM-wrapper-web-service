@@ -1,0 +1,54 @@
+#!/bin/sh
+# Launch the HL2DM dedicated server under a pty.
+#
+# Two non-obvious things this script exists for:
+#
+# 1. srcds_run must have a controlling terminal. Without one it prints ~39 lines, gets
+#    through Steam init, and then hangs forever without loading a map. script(1) gives it
+#    a pty while staying in the foreground, so systemd can still supervise it.
+# 2. The launch arguments are regenerated from the panel's config first, so what the
+#    server starts with always matches what the web UI shows. Some settings (port,
+#    maxplayers, tv_enable) only take effect on the command line, never from server.cfg.
+
+set -eu
+
+PANEL_DIR="${HL2DM_PANEL_DIR:-$HOME/hl2dm-panel}"
+SERVER_DIR="${HL2DM_SERVER_DIR:-$HOME/hl2dm-server}"
+ARGS_FILE="$PANEL_DIR/data/launch.args"
+
+export PYTHONPATH="$PANEL_DIR/lib${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONUNBUFFERED=1
+
+if [ ! -x "$SERVER_DIR/srcds_run" ]; then
+    echo "hl2dm-run: no srcds_run at $SERVER_DIR" >&2
+    exit 1
+fi
+
+# Regenerate server.cfg, cfg/mapcycle.txt and data/launch.args from the panel config.
+# A failure here must not stop the server from booting with whatever it had last time.
+if ! python3 -m hl2dm_panel render-cfg >/dev/null 2>&1; then
+    echo "hl2dm-run: warning - could not regenerate config, using existing files" >&2
+fi
+
+if [ ! -f "$ARGS_FILE" ]; then
+    echo "hl2dm-run: $ARGS_FILE missing and could not be generated" >&2
+    exit 1
+fi
+
+ARGS="$(cat "$ARGS_FILE")"
+MODE="$(cat "$PANEL_DIR/data/engine.mode" 2>/dev/null || echo 32)"
+
+cd "$SERVER_DIR"
+
+# script(1) gives srcds the controlling terminal it needs either way (-q quiet,
+# -e propagate exit status, -f flush per write so journald/panel console stay live).
+if [ "$MODE" = "64" ]; then
+    # 64-bit: the ctypes launcher stands in for the missing srcds_linux64, and the 64-bit
+    # engine libs plus the vintage-matched libsteam_api.so live in bin/linux64.
+    export LD_LIBRARY_PATH="$SERVER_DIR/bin/linux64:$SERVER_DIR/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    echo "hl2dm-run: [64-bit] srcds-run-64 $ARGS"
+    exec script -q -e -f -c "python3 '$PANEL_DIR/bin/srcds-run-64' $ARGS" /dev/null
+else
+    echo "hl2dm-run: [32-bit] ./srcds_run $ARGS"
+    exec script -q -e -f -c "./srcds_run $ARGS" /dev/null
+fi

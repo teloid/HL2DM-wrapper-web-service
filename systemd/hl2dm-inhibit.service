@@ -1,0 +1,26 @@
+[Unit]
+Description=Keep the Steam Deck from idling to sleep while hosting
+
+[Service]
+Type=simple
+# --what=idle --mode=block is the strongest inhibitor an unprivileged user can take on
+# SteamOS. Verified on the hardware: `--what=idle:sleep --mode=block` is refused with
+# "Interactive authentication required" (polkit), while plain `--what=idle` is granted.
+# Blocking idle is what actually matters here, because both logind's IdleAction and KDE
+# PowerDevil suspend on *idle* rather than on a timer.
+ExecStart=/usr/bin/systemd-inhibit \
+    --what=idle \
+    --who="HL2DM server" \
+    --why="Hosting a game server" \
+    --mode=block \
+    /usr/bin/sleep infinity
+
+Restart=always
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hl2dm-inhibit
+
+[Install]
+WantedBy=default.target

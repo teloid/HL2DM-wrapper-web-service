@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""A 64-bit srcds launcher for HL2DM, in pure Python — no compiler, no srcds_linux64.
+
+Valve ships the entire 64-bit engine in the HL2DM dedicated-server depot (232370) —
+bin/linux64/*.so and hl2mp/bin/linux64/server_srv.so are all present — but *not* the
+64-bit launcher executable, srcds_linux64. That one file is the only thing missing, and
+it turns out not to be needed.
+
+The 32-bit srcds_linux is a tiny stub. Its own strings give the whole algorithm away:
+
+    bin/libtier0_srv.so
+    bin/libvstdlib_srv.so
+    bin/dedicated_srv.so
+    DedicatedMain
+    "Failed to find dedicated server entry point (%s)"
+
+i.e. dlopen tier0 + vstdlib + dedicated, dlsym("DedicatedMain"), call it with (argc, argv).
+bin/linux64/dedicated_srv.so exports DedicatedMain, and SteamOS's python3 is 64-bit, so
+ctypes can be the launcher. Proven on the hardware: a server started this way reaches
+"Server is hibernating", gets an anonymous gameserver Steam ID, and answers A2S queries as
+a normal 64-bit server (ELF64 process, maxplayers 24 accepted).
+
+Two things had to be right, both discovered the hard way:
+
+* **libsteam_api.so must match the engine's Steamworks vintage.** The 64-bit engine imports
+  the *un-suffixed* SteamInternal_GameServer_Init (plus SteamInternal_FindOrCreate*). Modern
+  Steam runtimes only export the _V2 form, so the copy from ~/.local/share/Steam/steamrt64
+  gives "undefined symbol". A Steamworks ~1.53-vintage libsteam_api.so (17/17 of the symbols
+  the three 64-bit modules need) must sit in bin/linux64/. install-64bit.sh handles this.
+* **It must run under a pty** (script(1)), exactly like the 32-bit server, or srcds hangs
+  silently after Steam init.
+
+CAVEAT: this runs the 64-bit ENGINE, so 32-bit plugins do not load. Metamod:Source and
+therefore RCBot2 and hrcbot (all 32-bit) are unavailable in 64-bit mode until the 64-bit
+plugin stack (MM:S x64 + RCBot2 x64 or Botrix) is installed. The default server stays
+32-bit for that reason; this launcher is opt-in.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import sys
+
+SERVER = os.environ.get("HL2DM_SERVER_DIR", os.path.expanduser("~/hl2dm-server"))
+LIB64 = os.path.join(SERVER, "bin", "linux64")
+
+
+def main(argv: list[str]) -> int:
+    if not os.path.isdir(LIB64):
+        sys.stderr.write(f"srcds-run-64: no {LIB64}\n")
+        return 1
+    os.chdir(SERVER)
+
+    # Preload with RTLD_GLOBAL in the same order the 32-bit stub does, plus libsteam_api
+    # so the engine's NEEDED Steam symbols resolve when the framework dlopens engine_srv.so.
+    glob = ctypes.RTLD_GLOBAL
+    for name in ("libtier0_srv.so", "libvstdlib_srv.so", "libsteam_api.so"):
+        path = os.path.join(LIB64, name)
+        try:
+            ctypes.CDLL(path, mode=glob)
+        except OSError as exc:
+            sys.stderr.write(f"srcds-run-64: cannot load {name}: {exc}\n")
+            return 1
+
+    try:
+        dedicated = ctypes.CDLL(os.path.join(LIB64, "dedicated_srv.so"), mode=glob)
+    except OSError as exc:
+        sys.stderr.write(f"srcds-run-64: cannot load dedicated_srv.so: {exc}\n")
+        return 1
+
+    try:
+        dedicated_main = dedicated.DedicatedMain
+    except AttributeError:
+        sys.stderr.write("srcds-run-64: dedicated_srv.so has no DedicatedMain\n")
+        return 1
+    dedicated_main.restype = ctypes.c_int
+    dedicated_main.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]
+
+    # argv[0] must look like the server binary so the engine derives its paths correctly.
+    args = [os.path.join(SERVER, "srcds_linux64")] + argv
+    buf = (ctypes.c_char_p * (len(args) + 1))()
+    for i, a in enumerate(args):
+        buf[i] = a.encode()
+    buf[len(args)] = None
+
+    return dedicated_main(len(args), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char_p))) & 0xFF
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<title>HL2DM Deck Panel</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<noscript><p class="noscript">This panel needs JavaScript — it is a live operator console for the HL2:DM dedicated server.</p></noscript>
+
+<!-- ============================ AUTH GATE ============================ -->
+<div id="gate" class="gate" hidden>
+  <div class="gate-box">
+    <div class="gate-head">
+      <span class="logo" aria-hidden="true">HL2DM</span>
+      <div>
+        <h1 class="gate-title">Deck Server Panel</h1>
+        <p class="gate-sub mono" id="gate-host">&nbsp;</p>
+      </div>
+    </div>
+
+    <form id="login-form" class="gate-form" hidden>
+      <h2>Log in</h2>
+      <label for="login-pw">Panel password</label>
+      <input id="login-pw" name="password" type="password" autocomplete="current-password" required
+             spellcheck="false" autocapitalize="off">
+      <button class="btn btn-primary btn-block" type="submit" id="login-submit">Log in</button>
+      <p class="gate-msg" id="login-msg" role="status" aria-live="polite"></p>
+    </form>
+
+    <form id="setup-form" class="gate-form" hidden>
+      <h2>First run — set a panel password</h2>
+      <p class="hint">No password is set yet, so anyone who can reach this panel can claim it. Set one now.
+        Minimum 8 characters.</p>
+      <label for="setup-pw">New panel password</label>
+      <input id="setup-pw" name="password" type="password" autocomplete="new-password" required
+             minlength="8" spellcheck="false" autocapitalize="off">
+      <label for="setup-pw2">Repeat password</label>
+      <input id="setup-pw2" type="password" autocomplete="new-password" required minlength="8"
+             spellcheck="false" autocapitalize="off">
+      <button class="btn btn-primary btn-block" type="submit" id="setup-submit">Set password &amp; continue</button>
+      <p class="gate-msg" id="setup-msg" role="status" aria-live="polite"></p>
+    </form>
+
+    <p class="gate-foot">Reachable over LAN / ZeroTier only. Plain HTTP, no TLS — this port is not
+      port-forwarded and must not be.</p>
+  </div>
+</div>
+
+<!-- ============================== APP ============================== -->
+<div id="app" class="app" hidden>
+
+  <header class="topbar">
+    <div class="topbar-main">
+      <span class="logo" aria-hidden="true">HL2DM</span>
+      <div class="top-ident">
+        <strong id="top-hostname" class="top-hostname">…</strong>
+        <span class="top-sub mono" id="top-sub">—</span>
+      </div>
+      <span id="pill-state" class="pill pill-unknown">…</span>
+      <span id="link-state" class="link-state" role="status" aria-live="polite" data-mode="init">
+        <span class="dot" aria-hidden="true"></span><span id="link-text">connecting</span>
+      </span>
+      <div class="topbar-spacer"></div>
+      <button class="btn btn-ghost btn-sm" id="btn-logout" type="button">Log out</button>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Panel sections">
+      <a class="tab" href="#/dashboard" data-view="dashboard">Dashboard</a>
+      <a class="tab" href="#/console" data-view="console">Console</a>
+      <a class="tab" href="#/maps" data-view="maps">Maps</a>
+      <a class="tab" href="#/bots" data-view="bots">Bots</a>
+      <a class="tab" href="#/settings" data-view="settings">Settings</a>
+      <a class="tab" href="#/deck" data-view="deck">Deck</a>
+    </nav>
+    <div id="tasks-strip" class="tasks-strip" hidden aria-live="polite"></div>
+  </header>
+
+  <main id="main">
+
+  <!-- ------------------------- DASHBOARD ------------------------- -->
+  <section class="view" id="view-dashboard" hidden aria-labelledby="h-dashboard">
+    <h2 class="sr-only" id="h-dashboard">Dashboard</h2>
+
+    <p class="banner banner-error" id="srv-error" hidden></p>
+
+    <div class="grid grid-dash">
+
+      <section class="card card-state" aria-labelledby="h-state">
+        <header class="card-h"><h3 id="h-state">Server</h3><span class="mono dim" id="d-ts">—</span></header>
+        <div class="statebox">
+          <span class="bigstate" id="d-state">UNKNOWN</span>
+          <span class="mono dim" id="d-substate">—</span>
+        </div>
+        <div class="ctl-row">
+          <button class="btn btn-good" id="btn-start" type="button">Start</button>
+          <button class="btn btn-bad" id="btn-stop" type="button">Stop</button>
+          <button class="btn" id="btn-restart" type="button">Restart</button>
+          <button class="btn btn-ghost" id="btn-toggle" type="button">Toggle</button>
+        </div>
+        <div class="switch-row">
+          <label class="switch">
+            <input type="checkbox" id="chk-autostart">
+            <span>Autostart on boot <span class="dim">(systemd enable)</span></span>
+          </label>
+        </div>
+        <dl class="kv">
+          <dt>PID</dt><dd class="mono" id="d-pid">—</dd>
+          <dt>Uptime</dt><dd class="mono" id="d-uptime">—</dd>
+          <dt>Restarts</dt><dd class="mono" id="d-restarts">—</dd>
+          <dt>Unit</dt><dd class="mono" id="d-unit">—</dd>
+        </dl>
+      </section>
+
+      <section class="card" aria-labelledby="h-now">
+        <header class="card-h"><h3 id="h-now">Live</h3></header>
+        <div class="tiles">
+          <div class="tile"><span class="tile-l">Map</span><span class="tile-v mono" id="d-map">—</span></div>
+          <div class="tile"><span class="tile-l">Players</span><span class="tile-v mono" id="d-players">—</span></div>
+          <div class="tile"><span class="tile-l">Humans</span><span class="tile-v mono" id="d-humans">—</span></div>
+          <div class="tile"><span class="tile-l">Bots</span><span class="tile-v mono" id="d-bots">—</span></div>
+          <div class="tile"><span class="tile-l">VAC</span><span class="tile-v" id="d-vac">—</span></div>
+          <div class="tile"><span class="tile-l">Listing</span><span class="tile-v" id="d-public">—</span></div>
+          <div class="tile"><span class="tile-l">SourceTV</span><span class="tile-v" id="d-tv">—</span></div>
+          <div class="tile"><span class="tile-l">Panel watchers</span><span class="tile-v mono" id="d-subs">—</span></div>
+        </div>
+        <p class="hint">Bots only join once a human connects — the server hibernates at 0% CPU while empty,
+          so an idle server reporting 0 bots is normal, not broken.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-connect">
+        <header class="card-h"><h3 id="h-connect">Connect</h3></header>
+        <div class="connect-row">
+          <span class="conn-l">Game</span>
+          <code class="conn-v mono" id="connect-game" tabindex="0">—</code>
+          <button class="btn btn-sm" id="copy-game" type="button">Copy</button>
+        </div>
+        <div class="connect-row">
+          <span class="conn-l">SourceTV</span>
+          <code class="conn-v mono" id="connect-tv" tabindex="0">—</code>
+          <button class="btn btn-sm" id="copy-tv" type="button">Copy</button>
+        </div>
+        <p class="hint">Paste into the HL2:DM developer console. SourceTV is a spectator feed on its own port —
+          connect a real HL2DM client to it to watch.</p>
+      </section>
+
+      <section class="card card-wide" aria-labelledby="h-history">
+        <header class="card-h">
+          <h3 id="h-history">Activity</h3>
+          <span class="mono dim" id="hist-window">last 24 h</span>
+          <div class="card-h-actions">
+            <label class="sr-only" for="hist-hours">Window</label>
+            <select id="hist-hours" class="input-sm">
+              <option value="2">2 h</option>
+              <option value="12">12 h</option>
+              <option value="24" selected>24 h</option>
+              <option value="168">7 d</option>
+            </select>
+            <button class="btn btn-sm btn-ghost" id="hist-refresh" type="button">Refresh</button>
+          </div>
+        </header>
+        <div class="tiles tiles-4">
+          <div class="tile"><span class="tile-l">Crashes</span><span class="tile-v mono" id="hs-crashes">—</span></div>
+          <div class="tile"><span class="tile-l">Starts</span><span class="tile-v mono" id="hs-starts">—</span></div>
+          <div class="tile"><span class="tile-l">Joins</span><span class="tile-v mono" id="hs-joins">—</span></div>
+          <div class="tile"><span class="tile-l">Unique players</span><span class="tile-v mono" id="hs-unique">—</span></div>
+        </div>
+        <div id="hs-players" class="hist-players"></div>
+        <div id="hs-log" class="hist-log mono" role="log" aria-label="Server event history"></div>
+        <p class="hint" id="hs-path">—</p>
+      </section>
+
+      <section class="card card-wide" aria-labelledby="h-players">
+        <header class="card-h">
+          <h3 id="h-players">Players</h3>
+          <span class="mono dim" id="players-count">0</span>
+        </header>
+        <div class="table-wrap">
+          <table class="tbl" id="players-table">
+            <caption class="sr-only">Connected players with score and time on server</caption>
+            <thead><tr>
+              <th scope="col" class="col-num">#</th>
+              <th scope="col">Name</th>
+              <th scope="col" class="col-num">Score</th>
+              <th scope="col" class="col-num">Time</th>
+            </tr></thead>
+            <tbody id="players-tbody"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="players-empty">Nobody connected.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-deckhealth">
+        <header class="card-h"><h3 id="h-deckhealth">Deck health</h3>
+          <a class="mini-link" href="#/deck">controls →</a></header>
+        <dl class="kv">
+          <dt>Load avg</dt><dd class="mono" id="dh-load">—</dd>
+          <dt>Memory</dt><dd class="mono" id="dh-mem">—</dd>
+          <dt>Disk</dt><dd class="mono" id="dh-disk">—</dd>
+          <dt>Network</dt><dd class="mono" id="dh-net">—</dd>
+          <dt>Deck uptime</dt><dd class="mono" id="dh-uptime">—</dd>
+          <dt>Brightness</dt><dd class="mono" id="dh-bright">—</dd>
+        </dl>
+        <div class="meters">
+          <div class="meter"><span class="meter-l">mem</span><div class="bar"><i id="dh-mem-bar"></i></div></div>
+          <div class="meter"><span class="meter-l">disk</span><div class="bar"><i id="dh-disk-bar"></i></div></div>
+        </div>
+        <div class="chips" id="dh-temps"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-fastdl">
+        <header class="card-h"><h3 id="h-fastdl">FastDL</h3><span class="dim">the one public port</span></header>
+        <p class="hint" id="fd-url">—</p>
+        <div class="tiles tiles-3">
+          <div class="tile"><span class="tile-l">Requests</span><span class="tile-v mono" id="fd-req">—</span></div>
+          <div class="tile"><span class="tile-l">Sent</span><span class="tile-v mono" id="fd-bytes">—</span></div>
+          <div class="tile"><span class="tile-l">Denied</span><span class="tile-v mono" id="fd-denied">—</span></div>
+        </div>
+        <h4 class="sub-h">Top paths</h4>
+        <ul class="list mono" id="fd-top"><li class="dim">no data</li></ul>
+        <h4 class="sub-h">Recent</h4>
+        <div class="table-wrap table-scroll">
+          <table class="tbl tbl-tight">
+            <caption class="sr-only">Recent FastDL requests</caption>
+            <thead><tr>
+              <th scope="col">Path</th><th scope="col" class="col-num">Bytes</th>
+              <th scope="col">Client</th><th scope="col" class="col-num">Status</th>
+            </tr></thead>
+            <tbody id="fd-recent"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card card-wide" aria-labelledby="h-diag">
+        <header class="card-h"><h3 id="h-diag">Diagnostics</h3>
+          <button class="btn btn-sm btn-ghost" id="btn-diag" type="button">Re-run checks</button></header>
+        <ul class="diag" id="diag-list"><li class="dim">not run yet</li></ul>
+        <p class="hint mono dim" id="diag-paths"></p>
+      </section>
+
+    </div>
+  </section>
+
+  <!-- -------------------------- CONSOLE -------------------------- -->
+  <section class="view" id="view-console" hidden aria-labelledby="h-console">
+    <h2 class="sr-only" id="h-console">Console</h2>
+    <div class="card card-full console-card">
+      <header class="card-h">
+        <h3>Server console</h3>
+        <span class="mono dim" id="log-count">0 lines</span>
+        <div class="card-h-actions">
+          <label class="switch switch-sm"><input type="checkbox" id="chk-wrap" checked><span>wrap</span></label>
+          <label class="switch switch-sm"><input type="checkbox" id="chk-follow" checked><span>follow</span></label>
+          <button class="btn btn-sm btn-ghost" id="btn-clear-log" type="button">Clear</button>
+        </div>
+      </header>
+      <div class="log-wrap">
+        <div id="log" class="log mono wrap" role="log" aria-live="off" aria-label="Server console output" tabindex="0"></div>
+        <button class="btn btn-jump" id="log-jump" type="button" hidden>Paused — jump to live ↓</button>
+      </div>
+      <form class="rcon" id="rcon-form">
+        <label class="sr-only" for="rcon-input">RCON command</label>
+        <span class="rcon-caret mono" aria-hidden="true">rcon&gt;</span>
+        <input id="rcon-input" class="mono" type="text" autocomplete="off" spellcheck="false"
+               autocapitalize="off" placeholder="status   (↑/↓ for history)">
+        <button class="btn btn-primary" type="submit" id="rcon-send">Send</button>
+      </form>
+      <div class="quick" id="quick-cmds" role="group" aria-label="Quick commands"></div>
+      <div class="rcon-suggest" id="rcon-suggest" hidden role="listbox" aria-label="Command suggestions"></div>
+      <p class="hint">RCON needs the server running and the correct rcon password (Settings → Security).
+        Start typing for suggestions, or browse the reference below.</p>
+    </div>
+
+    <div class="card card-full" id="cmdref-card">
+      <header class="card-h">
+        <h3>Command reference</h3>
+        <span class="mono dim" id="cmdref-count">—</span>
+        <div class="card-h-actions">
+          <label class="sr-only" for="cmdref-filter">Filter commands</label>
+          <input id="cmdref-filter" class="mono input-sm" type="search" placeholder="filter commands…" autocomplete="off">
+          <label class="switch switch-sm"><input type="checkbox" id="cmdref-hidecheat" checked><span>hide cheats</span></label>
+        </div>
+      </header>
+      <p class="hint">Every command here was checked against this build's own <code class="mono">cvarlist</code>.
+        Click one to drop it into the box above — nothing runs until you press Send.</p>
+      <div id="cmdref" class="cmdref"></div>
+      <details class="cmdref-absent">
+        <summary>Commonly suggested elsewhere, but <strong>not</strong> in HL2DM</summary>
+        <div id="cmdref-absent"></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- --------------------------- MAPS ---------------------------- -->
+  <section class="view" id="view-maps" hidden aria-labelledby="h-maps">
+    <h2 class="sr-only" id="h-maps">Maps</h2>
+
+    <div class="card card-full">
+      <header class="card-h">
+        <h3>Map library</h3>
+        <span class="mono dim" id="maps-summary">—</span>
+        <div class="card-h-actions">
+          <label class="sr-only" for="maps-filter">Filter maps</label>
+          <input id="maps-filter" class="mono input-sm" type="search" placeholder="filter…" autocomplete="off">
+          <label class="switch switch-sm"><input type="checkbox" id="chk-hidestock"><span>hide stock</span></label>
+          <button class="btn btn-sm" id="btn-pack-all" type="button">Rebuild all packs</button>
+          <button class="btn btn-sm btn-ghost" id="btn-maps-refresh" type="button">Refresh</button>
+        </div>
+      </header>
+      <p class="hint">Drop a map into <code>maps/</code> and it is instantly playable and downloadable — no
+        restart. Botrix auto-generates a waypoint graph for any map it has not seen, so "auto on load" is
+        normal. The <code>.bsp.bz2</code> pack is what internet clients pull over FastDL; missing or stale
+        means a much slower download.</p>
+      <div class="table-wrap">
+        <table class="tbl" id="maps-table">
+          <caption class="sr-only">Installed maps with bot waypoint, FastDL pack and mapcycle status</caption>
+          <thead><tr>
+            <th scope="col"><button class="th-sort" type="button" data-sort="name">Map</button></th>
+            <th scope="col" class="col-num"><button class="th-sort" type="button" data-sort="size">Size</button></th>
+            <th scope="col"><button class="th-sort" type="button" data-sort="bots">Bots</button></th>
+            <th scope="col">FastDL pack</th>
+            <th scope="col" class="col-num"><button class="th-sort" type="button" data-sort="mtime">Modified</button></th>
+            <th scope="col" class="col-num">Cycle</th>
+            <th scope="col">Actions</th>
+          </tr></thead>
+          <tbody id="maps-tbody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="maps-empty" hidden>No maps match.</p>
+    </div>
+
+    <div class="grid grid-2">
+      <section class="card" aria-labelledby="h-upload">
+        <header class="card-h"><h3 id="h-upload">Upload maps</h3></header>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button"
+             aria-label="Drop .bsp files here, or activate to choose files">
+          <strong>Drop <span class="mono">.bsp</span> files here</strong>
+          <span class="dim">or click / press Enter to choose — chunked and resumable, 8 MB slices</span>
+          <input id="file-input" type="file" accept=".bsp" multiple hidden>
+        </div>
+        <div class="opt-row">
+          <label class="switch switch-sm"><input type="checkbox" id="chk-add-cycle" checked><span>add to mapcycle</span></label>
+          <label class="switch switch-sm"><input type="checkbox" id="chk-overwrite"><span>overwrite existing</span></label>
+        </div>
+        <ul class="uploads" id="uploads"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="h-cycle">
+        <header class="card-h">
+          <h3 id="h-cycle">Mapcycle</h3>
+          <span class="mono dim" id="cycle-count">—</span>
+          <div class="card-h-actions">
+            <span class="badge badge-warn" id="cycle-dirty" hidden>unsaved</span>
+            <button class="btn btn-sm btn-primary" id="btn-cycle-save" type="button">Save mapcycle</button>
+            <button class="btn btn-sm btn-ghost" id="btn-cycle-reset" type="button">Discard</button>
+          </div>
+        </header>
+        <ol class="cycle" id="cycle-list"></ol>
+        <div class="opt-row">
+          <label class="sr-only" for="cycle-add">Map to add</label>
+          <select id="cycle-add" class="mono"></select>
+          <button class="btn btn-sm" id="btn-cycle-add" type="button">Add to cycle</button>
+        </div>
+        <p class="hint">Order is the rotation order. Excluding a map leaves the file installed and still
+          downloadable, it just stops coming up in rotation.</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- --------------------------- BOTS ---------------------------- -->
+  <section class="view" id="view-bots" hidden aria-labelledby="h-bots">
+    <h2 class="sr-only" id="h-bots">Bots</h2>
+
+    <div class="card card-full">
+      <header class="card-h"><h3>Bot engine</h3><span class="mono dim" id="b-live">—</span></header>
+      <div class="engine-pick" id="b-engine" role="radiogroup" aria-label="Bot engine">
+        <label class="engine-opt">
+          <input type="radio" name="botengine" value="botrix">
+          <span class="engine-title">Botrix <span class="badge badge-good">per-bot AI</span>
+            <span class="badge">64-bit</span></span>
+          <span class="engine-desc">HL2DM-purpose-built. Each bot has its own AI level (fool → pro),
+            auto-generates waypoints for maps it has never seen, and bots use text chat. Runs on the
+            64-bit engine, so selecting it switches the engine and restarts.</span>
+        </label>
+        <label class="engine-opt">
+          <input type="radio" name="botengine" value="hrcbot">
+          <span class="engine-title">Hurricane Bot <span class="badge badge-good">any map</span></span>
+          <span class="engine-desc">A 2013 server plugin that still loads. Needs no waypoints at all —
+            it works out its own navigation on any map, including ones nobody has waypointed.
+            Movement is more robotic than Botrix.</span>
+        </label>
+        <label class="engine-opt">
+          <input type="radio" name="botengine" value="off">
+          <span class="engine-title">None</span>
+          <span class="engine-desc">No bots. The server hibernates while empty.</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="grid grid-2" id="b-hrcbot-pane" hidden>
+      <form class="card" id="hrcbot-form" aria-labelledby="h-hrc">
+        <header class="card-h"><h3 id="h-hrc">Hurricane Bot</h3>
+          <span class="mono dim" id="hrc-state">—</span></header>
+
+        <p class="banner banner-error" id="hrc-missing" hidden>
+          hrcbot is not installed. On the Deck run
+          <code class="mono">scripts/install-hrcbot.sh</code>, then restart the server.
+        </p>
+        <p class="banner banner-warn" id="hrc-restart" hidden></p>
+
+        <label class="switch"><input type="checkbox" id="hrc-autoload">
+          <span>Load at server start</span></label>
+        <p class="hint">The engine only loads server plugins at boot — it refuses
+          <code class="mono">plugin_load</code> while a map is running — so this takes effect after a
+          restart. Run one bot system at a time; two will fight over the player slots.</p>
+
+        <div class="field">
+          <label for="hrc-count">Bots to keep <span class="mono dim">hrcbot_preferredcount</span></label>
+          <input id="hrc-count" type="number" min="0" max="31" step="1" class="mono">
+        </div>
+
+        <div class="field">
+          <label for="hrc-handicap">Handicap <span class="mono dim">hrcbot_handicap</span></label>
+          <input id="hrc-handicap" type="number" min="0" max="10" step="1" class="mono">
+          <p class="hint">Higher goes easier on the humans. 5 is the shipped default.</p>
+        </div>
+
+        <label class="switch"><input type="checkbox" id="hrc-freeze">
+          <span>Freeze bots when nobody is playing <span class="mono dim">hrcbot_freezeifnoplayers</span></span></label>
+        <p class="hint">Leave this on. It stops the bots being simulated for an empty server, which is
+          what lets the Deck idle cool.</p>
+
+        <div class="ctl-row">
+          <button class="btn btn-primary" type="submit" id="hrc-save">Apply</button>
+          <button class="btn" type="button" id="hrc-add">Add a bot</button>
+          <button class="btn btn-ghost" type="button" id="hrc-drain">Remove all bots</button>
+          <span class="dim" id="hrc-saved" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <section class="card" aria-labelledby="h-hrclearn">
+        <header class="card-h"><h3 id="h-hrclearn">Learned maps</h3>
+          <span class="mono dim" id="hrc-learned-count">—</span></header>
+        <p class="hint">hrcbot writes its own navigation data per map into
+          <code class="mono">addons/hrcbot_server_plugin/</code> the first time it plays one — this is
+          why it needs no waypoints. Worth backing up: the author's own notes call these files
+          "a critical part of the AI".</p>
+        <div id="hrc-learned" class="wp-list"></div>
+      </section>
+    </div>
+
+    <div class="grid grid-2" id="b-botrix-pane" hidden>
+      <form class="card" id="botrix-form" aria-labelledby="h-bx">
+        <header class="card-h"><h3 id="h-bx">Botrix</h3><span class="mono dim" id="bx-state">—</span></header>
+
+        <p class="banner banner-error" id="bx-missing" hidden>
+          Botrix is not installed. On the Deck run <code class="mono">scripts/install-botrix.sh</code>,
+          then apply again.
+        </p>
+        <p class="banner banner-warn" id="bx-restart" hidden></p>
+
+        <div class="field">
+          <label for="bx-quota">Target players <span class="mono dim">quota (bots + humans)</span></label>
+          <input id="bx-quota" type="number" min="0" max="31" step="1" class="mono">
+          <p class="hint">Botrix keeps the server topped up to this many. 0 = no bots. Any non-zero value
+            keeps the server awake (no hibernation) so it looks populated in the browser.</p>
+        </div>
+
+        <div class="field field-row">
+          <div>
+            <label for="bx-imin">AI floor</label>
+            <select id="bx-imin"></select>
+          </div>
+          <div>
+            <label for="bx-imax">AI ceiling</label>
+            <select id="bx-imax"></select>
+          </div>
+        </div>
+        <p class="hint">Auto-spawned bots get a random AI level across this range — set floor
+          <code class="mono">fool</code> and ceiling <code class="mono">pro</code> for a real mix of
+          pushovers and killers. The level shows in each bot's name.</p>
+
+        <div class="field">
+          <label for="bx-team">Default team <span class="mono dim">botrix config bot team</span></label>
+          <select id="bx-team"></select>
+        </div>
+
+        <div class="ctl-row">
+          <button class="btn btn-primary" type="submit" id="bx-save">Apply</button>
+          <span class="dim" id="bx-saved" role="status" aria-live="polite"></span>
+        </div>
+
+        <hr class="rule">
+        <div class="field">
+          <label for="bx-addlevel">Add one bot at a chosen level</label>
+          <div class="ctl-row">
+            <select id="bx-addlevel"></select>
+            <button class="btn" type="button" id="bx-add">Add bot</button>
+            <button class="btn btn-ghost" type="button" id="bx-kick">Kick one</button>
+            <button class="btn btn-ghost" type="button" id="bx-drain">Remove all</button>
+          </div>
+        </div>
+      </form>
+
+      <section class="card" aria-labelledby="h-bxwp">
+        <header class="card-h"><h3 id="h-bxwp">Waypoints &amp; custom maps</h3>
+          <span class="mono dim" id="bx-wpcount">—</span></header>
+        <p class="hint">Botrix's edge: it <strong>auto-generates</strong> a waypoint graph for a map it
+          has never seen (seeded from spawn points), so custom maps get working bots with no manual
+          walking. The bundled set covers the stock maps; imperfect ones it repairs on analyze.</p>
+        <div id="bx-wplist" class="wp-list"></div>
+        <div class="ctl-row">
+          <button class="btn btn-sm" type="button" id="bx-analyze">Analyze current map now</button>
+        </div>
+        <p class="hint">Analyze runs on the current map and auto-saves when done — do it once on a fresh
+          custom map, or if bots stand still. It is time-consuming; give it a minute.</p>
+      </section>
+    </div>
+
+  </section>
+
+
+  <!-- ------------------------- SETTINGS -------------------------- -->
+  <section class="view" id="view-settings" hidden aria-labelledby="h-settings">
+    <h2 class="sr-only" id="h-settings">Settings</h2>
+    <p class="banner banner-info">
+      Fields marked <span class="badge badge-warn">restart</span> only take effect after a full server
+      restart — change them, save, then hit Restart on the Dashboard. Everything else is applied live.
+    </p>
+    <div id="settings-groups" class="grid grid-2"></div>
+  </section>
+
+  <!-- --------------------------- DECK ---------------------------- -->
+  <section class="view" id="view-deck" hidden aria-labelledby="h-deck">
+    <h2 class="sr-only" id="h-deck">Deck</h2>
+    <div class="grid grid-2">
+      <section class="card" aria-labelledby="h-screen">
+        <header class="card-h"><h3 id="h-screen">Screen</h3></header>
+        <div class="field">
+          <label for="dk-bright">Brightness <span class="mono" id="dk-bright-val">—</span></label>
+          <input id="dk-bright" type="range" min="0" max="100" step="1" value="50">
+          <p class="hint" id="dk-bright-note"></p>
+        </div>
+        <div class="ctl-row">
+          <button class="btn" id="btn-blank" type="button">Blank the Deck screen</button>
+          <button class="btn btn-ghost" id="btn-wake" type="button">Wake screen</button>
+        </div>
+        <p class="hint">Blanking only turns the Deck's panel off. The dedicated server keeps running and
+          players stay connected.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-power">
+        <header class="card-h"><h3 id="h-power">Power</h3>
+          <span class="mono dim" id="dk-inhibit-state">—</span></header>
+        <label class="switch"><input type="checkbox" id="chk-inhibit"><span>Inhibit sleep while hosting</span></label>
+        <p class="hint">With this off the Deck can suspend and take the server down with it. Leave it on
+          whenever anyone might connect.</p>
+        <dl class="kv" id="dk-stats"></dl>
+        <div class="chips" id="dk-temps"></div>
+      </section>
+    </div>
+  </section>
+
+  </main>
+
+  <footer class="footer">
+    <span class="mono dim" id="foot-ts">—</span>
+    <span class="dim">LAN / ZeroTier only · plain HTTP · only the FastDL port faces the internet</span>
+  </footer>
+</div>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

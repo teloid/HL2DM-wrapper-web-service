@@ -1,0 +1,24 @@
+[Unit]
+Description=HL2DM web control panel and FastDL map server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=%h/hl2dm-panel/lib
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m hl2dm_panel serve
+WorkingDirectory=%h/hl2dm-panel
+
+Restart=always
+RestartSec=3
+
+# The panel controls the game unit with `systemctl --user`, so it must NOT be bound to
+# it: stopping the server from the web UI would otherwise stop the web UI too.
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hl2dm-panel
+
+[Install]
+WantedBy=default.target

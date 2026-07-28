@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Python bytecode — the Deck runs the .py files directly
+__pycache__/
+*.py[cod]
+
+# Nothing runtime lives in this repo: the panel's state (config.json with the RCON
+# password and the panel password hash, events.log, launch.args) is created on the Deck
+# under ~/hl2dm-panel/data/ and must never be committed.
+data/
+*.log
+
+# Local scratch
+scratch/
+*.orig
+*.bak
+
+# Local editor / agent config (holds machine-specific hosts, not for the public repo)
+.claude/
+.vscode/
+.idea/

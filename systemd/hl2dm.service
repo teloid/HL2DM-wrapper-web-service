@@ -1,0 +1,40 @@
+[Unit]
+Description=Half-Life 2: Deathmatch dedicated server
+Documentation=https://developer.valvesoftware.com/wiki/Half-Life_2:_Deathmatch
+After=network-online.target
+Wants=network-online.target
+
+# These belong in [Unit], not [Service]. systemd accepts the [Service] spelling silently
+# for backwards compatibility and then ignores the modern names, so a rate limit written
+# there does nothing at all.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# srcds_run hangs silently after Steam init when it has no controlling terminal, so the
+# wrapper launches it under script(1), which allocates a pty. Because script stays in the
+# foreground and re-emits the child's output, systemd can supervise the process directly
+# and journald captures the game console.
+ExecStart=%h/hl2dm-panel/bin/hl2dm-run
+WorkingDirectory=%h/hl2dm-server
+
+Restart=always
+RestartSec=5
+
+# SIGTERM the whole cgroup: the chain is script -> sh (srcds_run) -> srcds_linux, and
+# only signalling the leader can leave the game process orphaned.
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# The server is the reason the Deck is on, but it must still yield to the desktop.
+Nice=0
+IOSchedulingClass=best-effort
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hl2dm
+
+[Install]
+WantedBy=default.target
