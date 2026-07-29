@@ -1514,6 +1514,7 @@ const SETTINGS_GROUPS = [
       { k: 'hostname', label: 'Server name', type: 'text', hint: 'Shown in the server browser and in the panel header.' },
       { k: 'public_host', label: 'Public hostname / IP', type: 'text', hint: 'Used to build the connect strings, e.g. your-server.example.com or a bare public IP.' },
       { k: 'sv_contact', label: 'Contact (sv_contact)', type: 'text' },
+      { k: 'sv_password', label: 'Server password (sv_password)', type: 'password', hint: 'Set a password players must enter to join — applied immediately, no restart. Leave empty for an open server.' },
       { k: 'motd', label: 'MOTD', type: 'textarea', hint: 'Shown to players when they join.' },
     ],
   },
@@ -1552,7 +1553,6 @@ const SETTINGS_GROUPS = [
       { k: 'panel_bind', label: 'Panel bind address', type: 'text', restart: true },
       { k: 'maxplayers', label: 'Max players', type: 'int', restart: true },
       { k: 'sv_region', label: 'Region (sv_region)', type: 'select-int', options: REGIONS },
-      { k: 'sv_password', label: 'Join password (sv_password)', type: 'password', hint: 'Empty = open server. Players must type this to connect.' },
     ],
   },
   {
@@ -2059,16 +2059,33 @@ function renderHistory() {
   qs('#hist-window').textContent = `last ${s.hours || 24} h`;
   qs('#hs-path').textContent = 'Log file: ' + (r.log_path || '—') + ' (JSON per line, survives restarts)';
 
+  // Time-on-server leaderboard (just for fun): merge total playtime with join counts.
+  const pt = new Map((s.playtime || []).map(([n, sec]) => [n, num(sec, 0)]));
+  const counts = new Map((s.players || []).map(([n, c]) => [n, num(c, 0)]));
+  const roster = Array.from(new Set([...pt.keys(), ...counts.keys()]));
+  roster.sort((a, b) => (pt.get(b) || 0) - (pt.get(a) || 0) || (counts.get(b) || 0) - (counts.get(a) || 0));
+
+  const ptTotal = qs('#hs-playtime');
+  if (ptTotal) {
+    if (roster.length) {
+      ptTotal.hidden = false;
+      ptTotal.textContent = `Total time on server: ${fmtDur(int(s.playtime_total, 0))} `
+        + `across ${roster.length} player${roster.length === 1 ? '' : 's'} (this window)`;
+    } else { ptTotal.hidden = true; ptTotal.textContent = ''; }
+  }
+
   const pbox = qs('#hs-players');
   clear(pbox);
-  const players = s.players || [];
-  if (!players.length) {
+  if (!roster.length) {
     pbox.append(h('span', { class: 'dim', text: 'No players yet in this window.' }));
   } else {
-    for (const [name, count] of players) {
+    for (const name of roster) {
+      const secs = pt.get(name) || 0;
+      const joins = counts.get(name) || 0;
       pbox.append(h('span', { class: 'chip' }, [
         h('span', { text: name }),
-        h('span', { class: 'mono dim', text: '×' + count }),
+        h('span', { class: 'mono', text: '⏱ ' + fmtDur(secs) }),
+        joins ? h('span', { class: 'mono dim', text: '×' + joins }) : null,
       ]));
     }
   }

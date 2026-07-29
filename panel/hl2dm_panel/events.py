@@ -84,14 +84,16 @@ class EventLog:
         return list(reversed(out))[:limit]
 
     def summary(self, since_hours: float = 24.0) -> dict:
-        cutoff = time.time() - since_hours * 3600
-        events = [e for e in self.tail(limit=5000) if e.get("ts", 0) >= cutoff]
+        now = time.time()
+        cutoff = now - since_hours * 3600
+        events = [e for e in self.tail(limit=50000) if e.get("ts", 0) >= cutoff]
         joins = [e for e in events if e["kind"] == "player_join"]
         crashes = [e for e in events if e["kind"] == "server_crash"]
         names: dict[str, int] = {}
         for e in joins:
             name = str(e.get("name", "?"))
             names[name] = names.get(name, 0) + 1
+        playtime, playtime_total = self._playtime(events, now)
         return {
             "hours": since_hours,
             "crashes": len(crashes),
@@ -99,9 +101,48 @@ class EventLog:
             "joins": len(joins),
             "unique_players": len(names),
             "players": sorted(names.items(), key=lambda kv: -kv[1])[:25],
+            "playtime": playtime,
+            "playtime_total": playtime_total,
             "last_crash": crashes[0] if crashes else None,
             "map_changes": len([e for e in events if e["kind"] == "map_change"]),
         }
+
+    @staticmethod
+    def _playtime(events: list[dict], now: float) -> tuple[list[list], int]:
+        """Total connected seconds per human player, from paired join/leave events.
+
+        ``changelevel`` keeps players connected, so a map change does *not* end a session.
+        A ``server_crash`` or ``server_start`` drops everyone at once and the matching leave
+        events are never logged, so any session still open is closed at that moment. Sessions
+        still open at the end of the window run up to ``now``. Returns ``([[name, secs], ...]
+        sorted longest-first, top 25)`` and the grand total in seconds.
+        """
+        open_since: dict[str, float] = {}
+        total: dict[str, float] = {}
+
+        def close(name: str, ts: float) -> None:
+            start = open_since.pop(name, None)
+            if start is not None and ts > start:
+                total[name] = total.get(name, 0.0) + (ts - start)
+
+        for e in sorted(events, key=lambda e: e.get("ts", 0)):
+            kind = e.get("kind")
+            ts = float(e.get("ts", 0) or 0)
+            if kind == "player_join":
+                name = str(e.get("name", "?"))
+                if name in open_since:  # a re-join with no logged leave — bank the prior span
+                    close(name, ts)
+                open_since[name] = ts
+            elif kind == "player_leave":
+                close(str(e.get("name", "?")), ts)
+            elif kind in ("server_crash", "server_start"):
+                for name in list(open_since):
+                    close(name, ts)
+        for name in list(open_since):  # still connected → count up to now
+            close(name, now)
+
+        ranked = sorted(total.items(), key=lambda kv: -kv[1])
+        return [[name, int(secs)] for name, secs in ranked[:25]], int(sum(total.values()))
 
 
 LOG = EventLog()
