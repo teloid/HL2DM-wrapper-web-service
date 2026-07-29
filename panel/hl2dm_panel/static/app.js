@@ -1586,6 +1586,14 @@ const SETTINGS_GROUPS = [
     fields: [
       { k: 'public', label: 'List publicly (sv_lan off)', type: 'bool' },
       { k: 'gslt', label: 'GSLT token', type: 'password', mono: true, hint: 'App ID 320. Without a token the server stays unlisted; a token banned for abuse blocks listing too.' },
+      {
+        k: 'vac_secure', label: 'VAC secured', type: 'bool', restart: true,
+        hint: 'Only matters while listed publicly — a private/LAN server is never VAC-secured regardless '
+            + 'of this setting. There is no live cvar for it: VAC is controlled by a launch flag '
+            + '(-insecure), so flipping this restarts the server. Off lets clients without a working VAC '
+            + 'session join (e.g. the known HL2DM client bug where Steam forces the game through Proton '
+            + 'and it gets stuck reporting itself as insecure) at the cost of no cheat protection.',
+      },
     ],
   },
   {

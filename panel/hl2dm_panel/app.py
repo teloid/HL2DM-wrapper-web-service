@@ -839,6 +839,9 @@ RESTART_ONLY = {
     "mp_teamplay",
     "gslt",
     "sv_region",
+    # VAC has no cvar — it is implied by the -insecure launch flag, so it can only change
+    # by restarting srcds with new launch arguments.
+    "vac_secure",
     # Switching the engine binary (and which plugin/bot stack loads) is inherently a
     # restart — the plugins load at engine init, not mid-map.
     "engine_mode",
