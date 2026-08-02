@@ -31,7 +31,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import botrix, commands, config, deck, events, hrcbot, maps, messages, roster, server_ctl, state
+from . import (botrix, commands, config, deck, events, hrcbot, maps, messages, roster,
+               server_ctl, state, visitors)
 from .rcon import RconAuthError, RconError
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -305,6 +306,11 @@ class PanelHandler(BaseHTTPRequestHandler):
             )
         if path == "/api/diag":
             return self._json({"ok": True, **_diagnostics()})
+        if path == "/api/visitors":
+            # Every human who has ever played here, with the country their address resolves
+            # to offline. Bots can never appear: rows only come from `status`, which flags
+            # fake clients as BOT.
+            return self._json({"ok": True, **visitors.report()})
         if path == "/api/history":
             # The overnight record: who joined, when it crashed, what the breaker did.
             try:

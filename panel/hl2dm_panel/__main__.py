@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 
-from . import app, config, deck, fastdl, maps, server_ctl, state
+from . import app, config, deck, fastdl, maps, server_ctl, state, visitors
 
 
 def cmd_serve(_args: list[str]) -> int:
@@ -41,6 +41,14 @@ def cmd_serve(_args: list[str]) -> int:
     old_logs = server_ctl.prune_game_logs()
     if old_logs:
         print(f"[panel] pruned {len(old_logs)} game log(s) older than 30 days", flush=True)
+    # Recover playtime for players who visited before Steam ids were logged. Idempotent, so
+    # it is safe on every start and keeps the visitor roll consistent with the event log.
+    try:
+        seeded = visitors.backfill_from_events()
+        if seeded.get("legacy_players"):
+            print(f"[panel] visitor roll: {seeded['legacy_players']} pre-tracking player(s)", flush=True)
+    except Exception as exc:
+        print(f"[panel] visitor backfill skipped: {exc}", flush=True)
 
     state.STORE.start()
     state.CONSOLE.start()

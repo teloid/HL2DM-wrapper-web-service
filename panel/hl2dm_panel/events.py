@@ -87,6 +87,9 @@ class EventLog:
         now = time.time()
         cutoff = now - since_hours * 3600
         events = [e for e in self.tail(limit=50000) if e.get("ts", 0) >= cutoff]
+        # Older rows could name a bot as a joining player (the roster check used to fall back
+        # to the bot-inclusive A2S list). Drop those so the stats describe actual humans.
+        events = [e for e in events if not _is_bot_row(e)]
         joins = [e for e in events if e["kind"] == "player_join"]
         crashes = [e for e in events if e["kind"] == "server_crash"]
         names: dict[str, int] = {}
@@ -143,6 +146,15 @@ class EventLog:
 
         ranked = sorted(total.items(), key=lambda kv: -kv[1])
         return [[name, int(secs)] for name, secs in ranked[:25]], int(sum(total.values()))
+
+
+def _is_bot_row(event: dict) -> bool:
+    """True for a player row that actually names a bot. Only join/leave rows can be wrong."""
+    if event.get("kind") not in ("player_join", "player_leave"):
+        return False
+    from . import visitors  # local import: visitors imports config/geoip, not events
+
+    return visitors.looks_like_bot(event.get("name"))
 
 
 LOG = EventLog()

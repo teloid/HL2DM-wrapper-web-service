@@ -176,6 +176,52 @@
         <p class="hint" id="hs-path">—</p>
       </section>
 
+      <section class="card card-wide" aria-labelledby="h-visitors">
+        <header class="card-h">
+          <h3 id="h-visitors">Visitors</h3>
+          <span class="mono dim" id="vis-summary">—</span>
+          <div class="card-h-actions">
+            <button class="btn btn-sm btn-ghost" id="vis-refresh" type="button">Refresh</button>
+          </div>
+        </header>
+        <p class="hint">Every human who has played here, ever — bots are excluded at the source.
+          Countries are resolved from a local IP table, so no visitor address leaves this machine.</p>
+        <p class="banner banner-warn" id="vis-geoip-warn" hidden></p>
+
+        <h4 class="sub-h">Where the fans are</h4>
+        <div class="table-wrap">
+          <table class="tbl" id="vis-countries-table">
+            <caption class="sr-only">Players and time on server grouped by country</caption>
+            <thead><tr>
+              <th scope="col">Country</th>
+              <th scope="col" class="col-num">Players</th>
+              <th scope="col" class="col-num">Sessions</th>
+              <th scope="col" class="col-num">Total time</th>
+              <th scope="col">Share</th>
+            </tr></thead>
+            <tbody id="vis-countries-tbody"></tbody>
+          </table>
+        </div>
+
+        <h4 class="sub-h">Players</h4>
+        <div class="table-wrap">
+          <table class="tbl" id="vis-players-table">
+            <caption class="sr-only">Visitors with country, address, sessions and total time</caption>
+            <thead><tr>
+              <th scope="col"><button class="th-sort" type="button" data-vsort="name">Player</button></th>
+              <th scope="col"><button class="th-sort" type="button" data-vsort="country">Country</button></th>
+              <th scope="col">Address</th>
+              <th scope="col" class="col-num"><button class="th-sort" type="button" data-vsort="sessions">Sessions</button></th>
+              <th scope="col" class="col-num"><button class="th-sort" type="button" data-vsort="seconds">Total time</button></th>
+              <th scope="col" class="col-num"><button class="th-sort" type="button" data-vsort="last_seen">Last seen</button></th>
+            </tr></thead>
+            <tbody id="vis-players-tbody"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="vis-empty" hidden>No human visitors recorded yet.</p>
+        <p class="hint mono dim" id="vis-store">—</p>
+      </section>
+
       <section class="card card-wide" aria-labelledby="h-players">
         <header class="card-h">
           <h3 id="h-players">Players</h3>

@@ -20,7 +20,7 @@ import threading
 import time
 from typing import Any
 
-from . import a2s, config, deck, events, fastdl, messages, rcon, roster, server_ctl
+from . import a2s, config, deck, events, fastdl, geoip, messages, rcon, roster, server_ctl, visitors
 
 POLL_INTERVAL = 2.0
 RULES_INTERVAL = 60.0
@@ -92,6 +92,10 @@ class StateStore:
         self._thread: threading.Thread | None = None
         self._tasks: dict[str, dict] = {}
         self._known_players: set[str] = set()
+        # Humans currently connected, keyed by Steam id (the stable identity — players
+        # rename themselves mid-session). Populated only from `status`; see _track_players.
+        self._known_humans: dict[str, dict] = {}
+        self._a2s_names: set[str] = set()
 
     # ------------------------------------------------------------------- rcon
 
@@ -119,6 +123,12 @@ class StateStore:
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
+        # A panel restart loses the in-memory roster, so any session still marked open in the
+        # visitor store would otherwise accrue time forever. Bank them before polling starts.
+        try:
+            visitors.close_all()
+        except Exception:
+            pass
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="poller", daemon=True)
         self._thread.start()
@@ -231,6 +241,16 @@ class StateStore:
                 bots=snap_info.get("bots"),
                 recent_crashes=events.BREAKER.recent_crashes(),
             )
+            # Everyone was dropped, and their leave events will never arrive: bank the open
+            # sessions now so the visitor totals stay honest instead of running forever.
+            for steamid in list(self._known_humans):
+                events.LOG.record(
+                    "player_leave", name=self._known_humans[steamid].get("name", ""),
+                    steamid=steamid, reason="server_crash",
+                )
+            self._known_humans = {}
+            self._known_players = set()
+            visitors.close_all()
             if events.BREAKER.should_trip():
                 # A crash loop is worth surfacing loudly, but the panel no longer force-
                 # disables bots — Botrix/hrcbot are stable, and the operator decides. trip()
@@ -245,34 +265,61 @@ class StateStore:
             events.LOG.record("server_start", pid=unit["pid"], restarts_total=unit.get("restarts", 0))
 
     def _track_players(self, info: dict | None, players: list[dict]) -> None:
-        """Log joins and leaves by diffing the player list."""
+        """Log human joins and leaves, and keep the visitor roll up to date.
+
+        Humans are identified **only** from ``status`` over RCON, which is the sole place the
+        engine flags fake clients (BOT uniqueid) and reveals a real player's Steam id and
+        address. The A2S list is used purely to notice that *something* changed, never as a
+        source of names: it cannot tell a bot from a human, so trusting it — even as a
+        fallback when RCON is briefly unavailable, which is exactly what happens during a map
+        change — is what previously logged bots as visiting players.
+        """
         prev_info = self._snapshot.get("info") or {}
         if info and prev_info.get("map") and info.get("map") != prev_info.get("map"):
             events.LOG.record("map_change", **{"from": prev_info.get("map"), "to": info.get("map")})
 
-        # A2S lists a client from the moment it starts connecting, before it has sent a
-        # name, so blank entries appear for a second or two. Logging those produces
-        # nameless ghost players in the history.
-        seen = {p["name"] for p in players if str(p.get("name") or "").strip()}
-        before = self._known_players
-        if seen == before:
+        a2s_names = {p["name"] for p in players if str(p.get("name") or "").strip()}
+        humans_now = int((info or {}).get("humans", 0) or 0)
+        known = self._known_humans
+
+        # Skip the RCON round-trip entirely on a bot-only server: `humans` is
+        # players-minus-bots from A2S, so 0 with nobody tracked means there is no human to
+        # find. Bots churn constantly (the quota adds and kicks them), and asking `status`
+        # on every churn flooded the game console — and with it journald, which is what
+        # destroyed the logs needed to diagnose a crash.
+        if humans_now <= 0 and not known:
+            self._a2s_names = a2s_names
             return
+        # Once there is (or was) a human, re-read status when the picture may have changed.
+        if a2s_names == getattr(self, "_a2s_names", set()) and humans_now == len(known):
+            return
+        self._a2s_names = a2s_names
 
-        # The A2S player list carries no bot flag, and its "bots" count includes SourceTV,
-        # so the only way to tell a human from a bot is `status` over RCON. Pay for that
-        # round-trip only when the set has actually changed — without this every bot
-        # is logged as a joining player and the activity summary becomes fiction (it
-        # reported 27 "unique players" on a server nobody but the owner had visited).
-        if (info or {}).get("bots", 0):
-            classified = roster.classify_players(self.rcon_pool())
-            if classified["ok"]:
-                seen = {n for n in classified["humans"] if n.strip()}
+        classified = roster.classify_players(self.rcon_pool())
+        if not classified["ok"]:
+            return  # RCON unavailable: leave the roster untouched rather than guess
 
-        for name in sorted(seen - before):
-            events.LOG.record("player_join", name=name, map=(info or {}).get("map"))
-        for name in sorted(before - seen):
-            events.LOG.record("player_leave", name=name)
-        self._known_players = seen
+        now = time.time()
+        current = {
+            row["steamid"]: row
+            for row in classified["human_rows"]
+            if str(row.get("steamid") or "").strip() and str(row.get("name") or "").strip()
+        }
+        for steamid, row in sorted(current.items()):
+            if steamid in known:
+                continue
+            ip = row.get("ip") or ""
+            where = geoip.describe(ip) if ip else {}
+            events.LOG.record(
+                "player_join", name=row["name"], steamid=steamid, map=(info or {}).get("map"),
+                ip=ip, country=where.get("country", ""),
+            )
+            visitors.note_join(steamid, row["name"], ip, when=now)
+        for steamid in sorted(set(known) - set(current)):
+            events.LOG.record("player_leave", name=known[steamid].get("name", ""), steamid=steamid)
+            visitors.note_leave(steamid, when=now)
+        self._known_humans = current
+        self._known_players = {row["name"] for row in current.values()}
 
     # ------------------------------------------------------------------ snapshot
 

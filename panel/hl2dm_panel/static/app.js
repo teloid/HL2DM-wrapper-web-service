@@ -139,6 +139,8 @@ const S = {
   cycleDraft: null,
   cycleDirty: false,
   diag: null,
+  visitors: null,
+  visSort: { key: 'seconds', dir: 1 },
   view: 'dashboard',
   sse: null,
   sseRetry: 0,
@@ -357,6 +359,7 @@ function onViewEnter(view) {
   if (view === 'dashboard') {
     if (!S.diag) loadDiag().catch(() => {});
     loadHistory().catch(() => {});
+    loadVisitors().catch(() => {});
   }
 }
 
@@ -2116,6 +2119,117 @@ function renderHistory() {
   }
 }
 
+// ===========================================================================
+// visitors — every human who has played here, and where they came from
+// ===========================================================================
+
+async function loadVisitors() {
+  const r = await request('GET', '/api/visitors', { quiet: true });
+  S.visitors = r;
+  renderVisitors();
+  return r;
+}
+
+function renderVisitors() {
+  const r = S.visitors;
+  if (!r || !qs('#vis-players-tbody')) return;
+  const rows = Array.isArray(r.players) ? r.players.slice() : [];
+  const countries = Array.isArray(r.countries) ? r.countries : [];
+
+  qs('#vis-summary').textContent = rows.length
+    ? `${r.total_players} player${r.total_players === 1 ? '' : 's'} · `
+      + `${countries.length} countr${countries.length === 1 ? 'y' : 'ies'} · ${fmtDur(int(r.total_seconds, 0))} total`
+    : 'nobody yet';
+  qs('#vis-store').textContent = 'Store: ' + (r.store || '—') + ' (owner-only; addresses never leave this machine)';
+
+  // Nudge to build the offline table, rather than silently showing every country as unknown.
+  const warn = qs('#vis-geoip-warn');
+  const g = r.geoip || {};
+  if (warn) {
+    if (g.available === false) {
+      warn.hidden = false;
+      warn.textContent = g.hint || 'IP→country table missing — run scripts/update-geoip.sh on the server.';
+    } else { warn.hidden = true; }
+  }
+
+  const empty = qs('#vis-empty');
+  if (empty) empty.hidden = rows.length > 0;
+
+  // --- by country
+  const cbody = qs('#vis-countries-tbody');
+  clear(cbody);
+  const maxSecs = countries.reduce((m, c) => Math.max(m, int(c.seconds, 0)), 0) || 1;
+  for (const c of countries) {
+    const secs = int(c.seconds, 0);
+    const bar = h('div', { class: 'bar bar-slim' }, h('i'));
+    bar.firstChild.style.width = `${Math.max(2, Math.round((secs / maxSecs) * 100))}%`;
+    cbody.append(h('tr', null, [
+      h('td', null, [
+        c.flag ? h('span', { class: 'flag', text: c.flag }) : null,
+        h('span', { text: ' ' + (c.country_name || 'Unknown') }),
+        c.country ? h('span', { class: 'mono dim', text: ' ' + c.country }) : null,
+      ]),
+      h('td', { class: 'col-num mono', text: String(int(c.players, 0)) }),
+      h('td', { class: 'col-num mono dim', text: String(int(c.sessions, 0)) }),
+      h('td', { class: 'col-num mono', text: fmtDur(secs) }),
+      h('td', null, bar),
+    ]));
+  }
+
+  // --- players
+  const key = S.visSort.key, dir = S.visSort.dir;
+  rows.sort((a, b) => {
+    let av = a[key], bv = b[key];
+    if (key === 'name' || key === 'country') {
+      av = String(av || '').toLowerCase(); bv = String(bv || '').toLowerCase();
+      return av < bv ? -dir : av > bv ? dir : 0;
+    }
+    return (num(bv, 0) - num(av, 0)) * dir;
+  });
+
+  const pbody = qs('#vis-players-tbody');
+  clear(pbody);
+  for (const p of rows) {
+    const nameCell = [h('span', { class: 'm-name', text: p.name || '(unknown)' })];
+    if (p.online) nameCell.push(h('span', { class: 'badge badge-live', text: 'online' }));
+    if (p.aliases && p.aliases.length) {
+      nameCell.push(h('span', { class: 'dim', title: 'Also seen as: ' + p.aliases.join(', '), text: ` +${p.aliases.length} alias${p.aliases.length === 1 ? '' : 'es'}` }));
+    }
+    const idCell = p.profile
+      ? h('a', { href: p.profile, target: '_blank', rel: 'noopener noreferrer', class: 'mono dim', text: p.steamid })
+      : h('span', { class: 'mono dim', title: p.legacy ? 'Visited before Steam id / address tracking, so no country for this one' : '', text: p.legacy ? 'pre-tracking' : (p.steamid || '') });
+    pbody.append(h('tr', null, [
+      h('td', null, [h('div', null, nameCell), h('div', null, idCell)]),
+      h('td', null, [
+        p.flag ? h('span', { class: 'flag', text: p.flag }) : null,
+        h('span', { text: ' ' + (p.country_name || '—') }),
+      ]),
+      h('td', { class: 'mono dim', text: p.ip || '—' }),
+      h('td', { class: 'col-num mono', text: String(int(p.sessions, 0)) }),
+      h('td', { class: 'col-num mono', text: fmtDur(int(p.seconds, 0)) }),
+      h('td', { class: 'col-num mono dim', text: p.last_seen ? fmtDate(p.last_seen) : '—' }),
+    ]));
+  }
+}
+
+function wireVisitors() {
+  const btn = qs('#vis-refresh');
+  if (btn) btn.addEventListener('click', () => {
+    btn.disabled = true;
+    loadVisitors()
+      .catch(err => toast(`Could not load visitors: ${err.message}`, 'error'))
+      .finally(() => { btn.disabled = false; });
+  });
+  for (const th of qsa('[data-vsort]')) {
+    th.addEventListener('click', () => {
+      const key = th.dataset.vsort;
+      if (S.visSort.key === key) S.visSort.dir *= -1;
+      else { S.visSort.key = key; S.visSort.dir = 1; }
+      renderVisitors();
+    });
+  }
+}
+
 function wireHistory() {
   const sel = qs('#hist-hours');
   if (sel) sel.addEventListener('change', () => loadHistory().catch(() => {}));
@@ -2415,6 +2529,7 @@ function boot() {
   wireConsole();
   wireCommandRef();
   wireHistory();
+  wireVisitors();
   wireMapsToolbar();
   wireCycle();
   wireUpload();
