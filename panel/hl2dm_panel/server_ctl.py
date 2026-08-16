@@ -133,11 +133,21 @@ def _run_unit_action(action: str, unit: str) -> dict:
 def start(unit: str = UNIT) -> dict:
     write_launch_args()
     render_server_cfg()
-    return _run_unit_action("start", unit)
+    state = _run_unit_action("start", unit)
+    if unit == UNIT:
+        # systemd pulls the inhibitor in with the server (WantedBy=hl2dm.service), so honour
+        # the operator's choice here rather than letting it hold a lock they turned off.
+        _systemctl("start" if config.get("inhibit_sleep") else "stop", INHIBIT_UNIT)
+    return state
 
 
 def stop(unit: str = UNIT) -> dict:
-    return _run_unit_action("stop", unit)
+    state = _run_unit_action("stop", unit)
+    if unit == UNIT:
+        # Release the idle inhibitor immediately. PartOf= propagates this anyway, but being
+        # explicit means a stopped server can never leave the Deck unable to sleep or lock.
+        _systemctl("stop", INHIBIT_UNIT)
+    return state
 
 
 def restart(unit: str = UNIT) -> dict:

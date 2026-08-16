@@ -25,17 +25,21 @@ running() { systemctl --user is-active --quiet hl2dm.service; }
 
 case "${1:-toggle}" in
 toggle)
-    # Make sure the supporting services are up before reporting success: a shortcut that
-    # starts the game but not the panel would look broken from the phone.
-    systemctl --user start hl2dm-panel.service hl2dm-inhibit.service 2>/dev/null || true
+    # Make sure the panel is up before reporting success: a shortcut that starts the game but
+    # not the panel would look broken from the phone. The sleep blocker is not started here —
+    # it is WantedBy=hl2dm.service, so systemd pulls it in only when the server actually
+    # starts (and this may well be the *stop* half of the toggle).
+    systemctl --user start hl2dm-panel.service 2>/dev/null || true
     py toggle
     ;;
 start)
-    systemctl --user start hl2dm-panel.service hl2dm-inhibit.service hl2dm.service
+    systemctl --user start hl2dm-panel.service hl2dm.service
     py status
     ;;
 stop)
-    systemctl --user stop hl2dm.service
+    # The sleep blocker goes with it: leaving it running kept the Deck from ever blanking,
+    # locking or suspending long after the server was stopped.
+    systemctl --user stop hl2dm.service hl2dm-inhibit.service
     notify-send -a "HL2DM Server" "HL2DM server stopped" 2>/dev/null || true
     ;;
 restart)

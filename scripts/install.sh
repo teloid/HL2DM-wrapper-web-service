@@ -118,11 +118,19 @@ update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 
 if [ "$ENABLE" = 1 ]; then
     say "Enabling autostart on boot"
-    systemctl --user enable hl2dm-panel.service hl2dm-inhibit.service hl2dm.service >/dev/null
+    systemctl --user enable hl2dm-panel.service hl2dm.service >/dev/null
 fi
 
-say "Starting the panel and the sleep blocker"
-systemctl --user restart hl2dm-panel.service hl2dm-inhibit.service
+# The sleep blocker is enabled separately and deliberately NOT tied to boot: it is
+# WantedBy=hl2dm.service, so systemd starts it with the game server and stops it with it.
+# The disable first clears the old default.target.wants symlink from installs where this unit
+# started at boot and then held an idle inhibitor forever — which stopped the Deck blanking,
+# locking or suspending even with the server shut down.
+systemctl --user disable hl2dm-inhibit.service >/dev/null 2>&1 || true
+systemctl --user enable hl2dm-inhibit.service >/dev/null 2>&1 || true
+
+say "Starting the panel"
+systemctl --user restart hl2dm-panel.service
 sleep 2
 
 say "Restarting the game server on the new unit"

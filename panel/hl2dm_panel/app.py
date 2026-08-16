@@ -418,6 +418,13 @@ class PanelHandler(BaseHTTPRequestHandler):
             # apply what can be applied live.
             server_ctl.render_server_cfg()
             server_ctl.write_launch_args()
+            # "Inhibit Deck sleep while hosting" was stored but never acted on, so turning it
+            # off left the inhibitor running. Apply it now — but only while the server is up,
+            # since with it down the inhibitor should not be held at all.
+            if "inhibit_sleep" in changed_keys:
+                server_ctl.set_sleep_inhibit(
+                    bool(after.get("inhibit_sleep")) and state.STORE.snapshot()["unit"].get("running", False)
+                )
             applied = _apply_live(body.get("apply_live", True))
             return self._json(
                 {
@@ -933,7 +940,22 @@ def _diagnostics() -> dict:
         unit["enabled"],
         "Enable it so the server survives a reboot.",
     )
-    check("Sleep inhibit", server_ctl.sleep_inhibited(), "", "Without it the Deck may suspend and drop players.")
+    # The inhibitor is only supposed to be held while hosting, so a stopped server having no
+    # idle lock is correct, not a fault — flagging it there would train the operator to ignore
+    # this list. It is also worth saying when a lock is held with nothing running.
+    inhibited = server_ctl.sleep_inhibited()
+    if unit["running"]:
+        check(
+            "Sleep inhibit", inhibited or not cfg.get("inhibit_sleep"),
+            "held" if inhibited else "off by choice" if not cfg.get("inhibit_sleep") else "not held",
+            "Without it the Deck may suspend and drop players.",
+        )
+    else:
+        check(
+            "Sleep inhibit", not inhibited,
+            "released (server stopped)" if not inhibited else "still held with the server stopped",
+            "A leftover idle lock stops the Deck blanking, locking or suspending.",
+        )
     inv = maps.inventory()
     check("Maps installed", bool(inv), f"{len(inv)} maps")
     engine = cfg.get("bot_engine", "botrix")
